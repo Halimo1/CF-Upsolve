@@ -115,9 +115,9 @@ CFU.sync = ({ force = false, full = false, maxAge = CFU.AUTO_SYNC_MS } = {}) =>
 
       let problemset = data.problemset;
       const age = problemset ? Date.now() - problemset.fetchedAt : Infinity;
-      const unknownContest = Object.values(state.subs)
-        .some(s => s[0] < 100000 && !problemset?.problems[CFU.key(s[0], s[1])]);
-      if (age > CFU.PROBLEMSET_TTL || (unknownContest && age > 3600 * 1000)) {
+      const hasNewContest = problemset && Object.values(state.subs)
+        .some(s => s[0] < 100000 && s[2] * 1000 > problemset.fetchedAt && !problemset.problems[CFU.key(s[0], s[1])]);
+      if (!problemset || (hasNewContest && age > 3 * 3600 * 1000)) {
         problemset = await CFU.fetchProblemset();
       }
 
@@ -140,11 +140,8 @@ CFU.sync = ({ force = false, full = false, maxAge = CFU.AUTO_SYNC_MS } = {}) =>
     }
   });
 
-// Syncs on every page load and when you return to the tab. The 5s guard only stops
+// Syncs on every page load The 5s guard only stops
 // several tabs opened together from repeating the same request.
 CFU.startAutoSync = () => {
-  const tick = maxAge => { if (!document.hidden) CFU.sync({ maxAge }).catch(console.error); };
-  document.addEventListener("visibilitychange", () => tick(20 * 1000));
-  setInterval(() => tick(CFU.AUTO_SYNC_MS), 60 * 1000);
   CFU.sync({ maxAge: 5000 }).catch(console.error);
 };
