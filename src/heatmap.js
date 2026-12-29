@@ -62,8 +62,8 @@ CFU.renderHeatmap = async () => {
     const day = CFU.dayKey(d);
     const list = days[day] || [];
     const max = Math.max(0, ...list.map(p => p.rating || 0));
-    const color = list.length ? (max ? CFU.ratingColor(max) : "#c9a227") : "";
-    cells.push(`<i data-day="${day}" class="cf-ext-day${day === CFU.heatmapDay ? " cf-ext-selected" : ""}"
+    const color = list.length ? (max ? CFU.ratingColor(max) : "#000") : "";
+    cells.push(`<i data-day="${day}" class="cf-ext-day${list.length && !max ? " cf-ext-unrated" : ""}${day === CFU.heatmapDay ? " cf-ext-selected" : ""}"
       ${color ? `style="background:${color}"` : ""}
       title="${day}: ${list.length} solved${max ? `, max ${max}` : ""}"></i>`);
   }
@@ -71,11 +71,11 @@ CFU.renderHeatmap = async () => {
   const chosen = (CFU.heatmapDay && days[CFU.heatmapDay]) || [];
   const legend = [["<1200", 800], ["1200+", 1200], ["1400+", 1400], ["1600+", 1600], ["1900+", 1900], ["2100+", 2100], ["2400+", 2400]]
     .map(([label, r]) => `<span><i style="background:${CFU.ratingColor(r)}"></i>${label}</span>`).join("") +
-    `<span><i style="background:#c9a227"></i>unrated</span>`;
+    `<span><i class="cf-ext-unrated" style="background:#000"></i>unrated</span>`;
 
   box.innerHTML = `
     <div class="cf-ext-header-row">
-      <strong>Hardest problem solved per day</strong>
+      <strong>Daily heatmap</strong>
       <select class="cf-ext-input cf-ext-year">
         <option value="last">Last 12 months</option>
         ${years.map(y => `<option ${y === CFU.heatmapYear ? "selected" : ""}>${y}</option>`).join("")}

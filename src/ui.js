@@ -14,8 +14,8 @@ CFU.ROUTES = {
   upsolved: ["cfu-upsolved", "profile"], review: ["cfu-review", "profile"], stats: ["cfu-stats", "profile"],
   ratings: ["cfu-topic-ratings", "profile"]
 };
-CFU.HEADER_TABS = [["upsolve", "To Upsolve"], ["gyms", "My Gyms"], ["levelup", "Level Up"]];
-CFU.PROFILE_TABS = [["upsolved", "Upsolved"], ["review", "Need Review (AI / Editorial)"], ["stats", "Weak Points"], ["ratings", "Topic Ratings"]];
+CFU.HEADER_TABS = [["upsolve", "Upsolve"], ["gyms", "Gyms"], ["levelup", "Level Up"]];
+CFU.PROFILE_TABS = [["upsolved", "Upsolved"], ["review", "Review"], ["stats", "Weak Points"], ["ratings", "Ratings"]];
 
 CFU.table = (heads, rows, empty) => `
   <table class="cf-ext-table">

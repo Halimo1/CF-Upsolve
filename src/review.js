@@ -3,7 +3,7 @@ CFU.VIA = {
   alone: "Alone",
   hint: "Hint",
   ai: "AI",
-  tutorial: "Tutorial/Editorial"
+  tutorial: "Editorial"
 };
 
 CFU.viaSelect = (data, key) => {

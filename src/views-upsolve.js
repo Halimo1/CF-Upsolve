@@ -12,10 +12,10 @@ CFU.views.upsolve = (data, a) => {
   const auto = show.filter(i => i.source === "contest");
 
   return {
-    title: "To Upsolve",
+    title: "Upsolve",
     html: `
       <div class="cf-ext-controls">
-        ${CFU.link("virtual", data.virtual ? "⏱ Virtual Upsolve (running)" : "⏱ Virtual Upsolve", "cf-ext-btn cf-ext-primary")}
+        ${CFU.link("virtual", data.virtual ? "⏱ Virtual (running)" : "⏱ Virtual", "cf-ext-btn cf-ext-primary")}
         ${CFU.button("random", "🎲 Random")}
         ${CFU.link("skipped", `Skipped (${Object.keys(data.skipped).length})`, "cf-ext-btn")}
       </div>
@@ -31,9 +31,9 @@ CFU.views.upsolve = (data, a) => {
         </details>
         ${CFU.button("filter", "Filter")} ${CFU.button("clear", "Clear")}
       </div>
-      <div class="cf-ext-section-title">Manual List (${manual.length})</div>
+      <div class="cf-ext-section-title">Added (${manual.length})</div>
       ${CFU.table(["Problem", "Added", "Actions"], rows(manual), "No problems match.")}
-      <div class="cf-ext-section-title">Contest Queue (${auto.length})</div>
+      <div class="cf-ext-section-title">Contests (${auto.length})</div>
       ${CFU.table(["Problem", "Contest date", "Actions"], rows(auto), "No problems match.")}`
   };
 };
@@ -46,7 +46,7 @@ CFU.views.skipped = (data, a) => {
       <td>${CFU.button("restore", "Restore", key)}</td></tr>`);
   return {
     title: `Skipped (${rows.length})`,
-    html: `<div class="cf-ext-controls">${CFU.link("upsolve", "← To Upsolve", "cf-ext-btn")}</div>
+    html: `<div class="cf-ext-controls">${CFU.link("upsolve", "← Back", "cf-ext-btn")}</div>
       ${CFU.table(["Problem", "Skipped on", "Action"], rows, "Nothing skipped.")}`
   };
 };
@@ -64,12 +64,12 @@ CFU.virtualPool = (data, a) => CFU.pending(data, a)
 CFU.views.virtual = (data, a) => {
   const v = data.virtual;
   const p = data.vprefs;
-  const back = CFU.link("upsolve", "← To Upsolve", "cf-ext-btn");
+  const back = CFU.link("upsolve", "← Back", "cf-ext-btn");
   const input = (name, label, attrs) =>
     `<label>${label} <input type="text" inputmode="numeric" lang="en" dir="ltr" class="cf-ext-input cf-ext-num" data-vpref="${name}" value="${CFU.esc(p[name])}" ${attrs}></label>`;
   if (!v) {
     return {
-      title: "Virtual Upsolve",
+      title: "Virtual",
       html: `<div class="cf-ext-controls">${back}</div>
         <div class="cf-ext-controls">
           ${input("count", "Problems", "")}
@@ -90,7 +90,7 @@ CFU.views.virtual = (data, a) => {
       <td>${ok ? `✅ at ${CFU.clock(at - v.start)}` : "—"}</td></tr>`;
   });
   return {
-    title: "Virtual Upsolve",
+    title: "Virtual",
     html: `<div class="cf-ext-controls">${back}
         <b class="cf-ext-timer" data-end="${end}">${Date.now() < end ? CFU.clock(end - Date.now()) : "Time is up"}</b>
         <span>Solved ${done}/${v.keys.length}</span> ${CFU.button("vEnd", "End virtual")}</div>
@@ -102,7 +102,7 @@ CFU.views.gyms = (data, a) => {
   const rows = Object.entries(a.gyms).sort((x, y) => y[1] - x[1]).map(([id, last]) => `
     <tr><td><a href="https://codeforces.com/gym/${Number(id)}" target="_blank" rel="noopener">${CFU.esc(data.gymInfo[id]?.name || `Gym ${id}`)}</a></td>
     <td>${CFU.formatDate(last * 1000)}</td></tr>`);
-  return { title: `My Gyms (${rows.length})`, html: CFU.table(["Gym Name", "Last virtual"], rows, "No gyms found.") };
+  return { title: `Gyms (${rows.length})`, html: CFU.table(["Gym Name", "Last virtual"], rows, "No gyms found.") };
 };
 
 CFU.openRandom = list => {

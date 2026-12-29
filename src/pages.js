@@ -32,7 +32,7 @@ CFU.renderProblemButtons = async () => {
       : shown < tags.length ? CFU.button("hint", `💡 Hint (${shown}/${tags.length})`, key) : "<small>No more hints</small>"}`;
   const main = a.solved[key] ? `<span>✅ Solved</span> ${CFU.viaSelect(data, key)}`
     : `<button type="button" class="cf-ext-btn" data-act="toggleManual" data-key="${CFU.esc(key)}" data-title="${CFU.esc(name)}">
-        ${data.manual[key] ? "Added to Upsolve List ✓ (Remove)" : "Add to Upsolve List"}</button>`;
+        ${data.manual[key] ? "In Upsolve ✓ (Remove)" : "+ Upsolve"}</button>`;
   wrap.innerHTML = `${main} ${CFU.noteButton(data.notes, { key, name })} ${hints}`;
 };
 

@@ -1,74 +1,73 @@
-// Tags are grouped into topics. Editable from the UI; these are the defaults.
+// A tag's priority (1-100) decides the topic: the highest priority tag of a problem wins.
+// Tags that are in no topic are blocked from Level Up.
 CFU.DEFAULT_TOPICS = {
+  version: 3,
   topics: [
-    { id: "basics", name: "Basics & Implementation", tags: { "implementation": 0.2, "brute force": 0.2, "constructive algorithms": 0.3, "interactive": 0.8 } },
-    { id: "greedy", name: "Greedy & Sorting", tags: { "greedy": 0.9, "sortings": 0.2, "two pointers": 0.8, "ternary search": 1 } },
-    { id: "bsearch", name: "Binary Search", tags: { "binary search": 1 } },
-    { id: "math", name: "Math & Number Theory", tags: { "math": 0.7, "number theory": 1, "combinatorics": 1, "probabilities": 1, "matrices": 1 } },
-    { id: "ds", name: "Data Structures", tags: { "data structures": 1, "dsu": 1, "bitmasks": 0.6, "divide and conquer": 1 } },
-    { id: "dp", name: "DP", tags: { "dp": 1 } },
-    { id: "graphs", name: "Graphs & Trees", tags: { "graphs": 1, "trees": 1, "dfs and similar": 0.6, "shortest paths": 1, "graph matchings": 1 } },
-    { id: "strings", name: "Strings", tags: { "strings": 1, "hashing": 1, "expression parsing": 0.8 } },
-    { id: "geo", name: "Geometry & Games", tags: { "geometry": 1, "games": 1, "meet-in-the-middle": 1 } }
-  ],
-  excluded: ["2-sat", "fft", "flows", "string suffix structures", "chinese remainder theorem"]
+    { id: "impl", name: "Implementation", tags: { "implementation": 10, "brute force": 20 } },
+    { id: "constructive", name: "Constructive", tags: { "constructive algorithms": 50, "interactive": 90 } },
+    { id: "greedy", name: "Greedy", tags: { "greedy": 60, "sortings": 20 } },
+    { id: "search", name: "Search & Pointers", tags: { "binary search": 75, "two pointers": 70, "ternary search": 80 } },
+    { id: "math", name: "Math", tags: { "math": 65, "combinatorics": 90, "probabilities": 95, "matrices": 85 } },
+    { id: "nt", name: "Number Theory", tags: { "number theory": 90 } },
+    { id: "ds", name: "Data Structures", tags: { "data structures": 80, "dsu": 85, "divide and conquer": 75 } },
+    { id: "bits", name: "Bitmasks", tags: { "bitmasks": 65, "meet-in-the-middle": 90 } },
+    { id: "dp", name: "DP", tags: { "dp": 100 } },
+    { id: "graphs", name: "Graphs & Trees", tags: { "graphs": 90, "trees": 95, "dfs and similar": 70, "shortest paths": 97, "graph matchings": 98 } },
+    { id: "strings", name: "Strings", tags: { "strings": 90, "hashing": 85, "expression parsing": 80 } },
+    { id: "geometry", name: "Geometry", tags: { "geometry": 100 } },
+    { id: "games", name: "Games", tags: { "games": 100 } }
+  ]
 };
-CFU.TOPIC_SHARE = 0.75;
+CFU.RARE_TAGS = ["2-sat", "fft", "flows", "string suffix structures", "chinese remainder theorem", "schedules"];
 
-// Old default -> new default, for settings saved before version 2.
-CFU.OLD_WEIGHTS = { "brute force": [0.3, 0.2], "sortings": [0.4, 0.2], "constructive algorithms": [0.4, 0.3],
-  "math": [0.6, 0.7], "dfs and similar": [0.8, 0.6], "bitmasks": [0.8, 0.6] };
+// Settings saved by earlier versions use another format and are replaced.
+CFU.topicConfig = data => data.topics?.version === 3 ? data.topics : CFU.DEFAULT_TOPICS;
 
-CFU.topicConfig = data => {
-  const saved = data.topics;
-  if (!saved) return CFU.DEFAULT_TOPICS;
-  if (saved.version === 2) return saved;
-  const upgrade = ([tag, w]) => [tag, CFU.OLD_WEIGHTS[tag]?.[0] === w ? CFU.OLD_WEIGHTS[tag][1] : w];
-  return { ...saved, topics: saved.topics.map(t => ({ ...t, tags: Object.fromEntries(Object.entries(t.tags).map(upgrade)) })) };
-};
-
-// The topic holding at least 75% of the problem's mapped tag weight, or null.
 CFU.topicOf = (config, tags) => {
-  let total = 0;
-  const sums = config.topics.map(topic => {
-    const sum = tags.reduce((s, t) => s + (topic.tags[t] || 0), 0);
-    total += sum;
-    return sum;
-  });
-  if (!total) return null;
-  const i = sums.findIndex(s => s / total >= CFU.TOPIC_SHARE - 1e-9);
-  return i < 0 ? null : config.topics[i];
-};
-
-// Trouble per problem: never solved = 1, solved with difficulty = 0.5.
-CFU.weakness = (a, entries) => {
-  const t = { tried: 0, stuck: 0, hard: 0, fails: 0 };
-  for (const [key, p] of entries) {
-    const solved = Boolean(a.solved[key]);
-    t.tried++;
-    t.fails += p.fails;
-    if (!solved) t.stuck++;
-    else if (p.fails >= 2 || (!p.solvedInContest && p.fails >= 1)) t.hard++;
+  let best = null;
+  let priority = 0;
+  for (const topic of config.topics) {
+    for (const tag of tags) {
+      if ((topic.tags[tag] || 0) > priority) { best = topic; priority = topic.tags[tag]; }
+    }
   }
-  return { ...t, avgFails: t.tried ? t.fails / t.tried : 0, score: t.tried ? (t.stuck + 0.5 * t.hard + 1) / (t.tried + 4) : 0 };
+  return best;
 };
 
+// Per topic: problems solved and how your submissions went.
 CFU.topicStats = (data, a) => {
   const config = CFU.topicConfig(data);
-  const groups = new Map([...config.topics, { id: "mixed", name: "Mixed (no topic reaches 75%)" }].map(t => [t.id, { topic: t, entries: [] }]));
-  for (const [key, p] of Object.entries(a.perProblem)) {
-    const tags = a.info(key).tags;
-    if (tags.length) groups.get(CFU.topicOf(config, tags)?.id || "mixed").entries.push([key, p]);
+  const count = {};
+  for (const sub of Object.values(data.state?.subs || {})) {
+    const [cid, index, , verdict] = sub;
+    if (["COMPILATION_ERROR", "SKIPPED", "TESTING", ""].includes(verdict)) continue;
+    const id = CFU.topicOf(config, a.info(CFU.key(cid, index)).tags)?.id;
+    if (!id) continue;
+    const c = count[id] || (count[id] = { subs: 0, ok: 0, solved: new Set() });
+    c.subs++;
+    if (verdict === "OK") { c.ok++; c.solved.add(CFU.key(cid, index)); }
   }
-  return [...groups.values()].filter(g => g.entries.length).map(g => {
-    const tags = [...new Set(g.entries.flatMap(([key]) => a.info(key).tags))];
-    return {
-      id: g.topic.id,
-      name: g.topic.name,
-      ...CFU.weakness(a, g.entries),
-      pool: g.entries.filter(([key]) => !a.solved[key] && !data.skipped[key]).map(([key]) => a.info(key)),
-      tags: tags.map(tag => ({ tag, ...CFU.weakness(a, g.entries.filter(([key]) => a.info(key).tags.includes(tag))) }))
-        .sort((x, y) => y.score - x.score)
-    };
-  }).sort((x, y) => (x.id === "mixed") - (y.id === "mixed") || y.score - x.score);
+  return config.topics.map(t => {
+    const c = count[t.id] || { subs: 0, ok: 0, solved: new Set() };
+    return { id: t.id, name: t.name, subs: c.subs, solved: c.solved.size,
+      accepted: c.subs ? c.ok / c.subs : 0, wrong: c.subs ? (c.subs - c.ok) / c.subs : 0 };
+  }).sort((x, y) => !x.subs - !y.subs || x.accepted - y.accepted);
+};
+
+// Unsolved problems of this topic, close to what you solved lately (up to 200 above).
+CFU.trainPool = (data, a, topicId) => {
+  const config = CFU.topicConfig(data);
+  const recent = Object.entries(a.perProblem)
+    .filter(([key, p]) => p.solvedAt && a.info(key).rating)
+    .sort((x, y) => y[1].solvedAt - x[1].solvedAt)
+    .slice(0, 50)
+    .map(([key]) => a.info(key).rating)
+    .sort((x, y) => x - y);
+  const level = recent[Math.floor(recent.length / 2)] || 800;
+  const all = Object.keys(a.problems).filter(k => !a.solved[k] && !data.skipped[k]).map(a.info)
+    .filter(i => i.rating && !i.tags.includes("*special") && CFU.topicOf(config, i.tags)?.id === topicId);
+  const near = all.filter(i => i.rating >= level && i.rating <= level + 200);
+  if (near.length) return near;
+  const gap = Math.min(...all.map(i => Math.abs(i.rating - level)));
+  return all.filter(i => Math.abs(i.rating - level) === gap);
 };

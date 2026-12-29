@@ -6,43 +6,70 @@ CFU.CORRECTION_MS = 24 * 3600 * 1000;
 CFU.effective = (contestId, rating) =>
   contestId < CFU.DISCOUNT_BEFORE_CONTEST ? Math.round(rating * 0.8) : rating;
 
+CFU.MIN_DIFFICULTY = 640;
+CFU.DEFAULT_PACE = 20 * 60;
+
+// How much longer a problem should take than one at your own level (doubles every +300).
+CFU.hardness = (difficulty, rating) =>
+  2 ** Math.max(-2, Math.min(2, (difficulty - Math.max(rating, CFU.MIN_DIFFICULTY)) / 300));
+
+CFU.median = list => [...list].sort((x, y) => x - y)[Math.floor(list.length / 2)];
+
+// Expected seconds: your usual pace (this topic, else all topics, else 20 min) times hardness.
+CFU.expectedTime = (difficulty, topic, paces) => {
+  const own = topic?.pace?.length ? topic.pace : paces;
+  const usual = own.length ? CFU.median(own) : CFU.DEFAULT_PACE;
+  return Math.round(Math.max(180, Math.min(7200, usual * CFU.hardness(difficulty, topic?.rating || 0))));
+};
+
 // Replays the finished problems, so a corrected choice recalculates cleanly.
-//  Alone: move 25% of the way towards (difficulty + 150), scaled by speed, never below 0 gain.
-//  Hint: -40. AI or tutorial: -100. Each wrong attempt: -15 (at most -60).
-CFU.topicRatings = log => {
+// ratio = your time / expected time.
+//  Alone: ratio <= 1.25 moves you up (at least to the difficulty +100, or +150 when very fast),
+//         <= 2 gives +30, <= 3 gives -20, slower gives -60.
+//  Hint: -40 (-90 if over twice the expected time). AI / Editorial: -100 (-150 if slow).
+//  Each wrong attempt: -10, at most -40.
+CFU.topicRatings = (data, a) => {
+  const config = CFU.topicConfig(data);
   const out = {};
-  for (const r of [...log].sort((x, y) => x.solvedAt - y.solvedAt)) {
-    const t = out[r.topic] || (out[r.topic] = { rating: 0, count: 0, pace: [], seconds: 0, timed: 0, via: {} });
-    const difficultyScale = 2 ** Math.max(-2, Math.min(2, (r.difficulty - Math.max(t.rating, 800)) / 400));
-    // pace = solve time corrected for how hard the problem was compared with your level then.
-    const pace = r.seconds > 0 ? r.seconds / difficultyScale : null;
-    const usual = t.pace.length ? t.pace.reduce((s, v) => s + v, 0) / t.pace.length : 20 * 60;
-    const speed = pace ? Math.max(0.5, Math.min(1.5, 1 - 0.35 * Math.log2(pace / usual))) : 1;
-    const penalty = Math.min(60, 15 * r.wrong);
-    let delta;
-    if (r.via === "alone") delta = Math.max(0, 0.25 * Math.max(0, r.difficulty + 150 - t.rating) * speed - penalty);
-    else delta = -(r.via === "hint" ? 40 : 100) - penalty;
-    r.delta = Math.round(Math.max(0, t.rating + delta)) - t.rating;
-    t.rating += r.delta;
-    t.count++;
-    t.via[r.via] = (t.via[r.via] || 0) + 1;
-    if (pace) {
-      t.seconds += r.seconds;
-      t.timed++;
-      if (r.via === "alone") t.pace = [...t.pace, pace].slice(-20);
+  const paces = [];
+  for (const r of [...data.levelLog].sort((x, y) => x.solvedAt - y.solvedAt)) {
+    const id = CFU.topicOf(config, a.info(r.key).tags)?.id || r.topic;
+    const t = out[id] || (out[id] = { rating: 0, count: 0, pace: [], seconds: 0, timed: 0 });
+    const expected = r.expected || CFU.expectedTime(r.difficulty, t, paces);
+    const ratio = r.seconds > 0 ? r.seconds / expected : 1;
+    const penalty = Math.min(40, 10 * r.wrong);
+    let next;
+    if (r.via === "alone") {
+      if (ratio <= 1.25) {
+        const fast = r.seconds > 0 && ratio <= 0.6;
+        const timed = r.seconds > 0;
+        next = Math.max(t.rating + (fast ? 150 : timed ? 100 : 60), timed ? r.difficulty + (fast ? 150 : 100) : 0) - penalty;
+      } else next = t.rating + (ratio <= 2 ? 30 : ratio <= 3 ? -20 : -60) - penalty;
+    } else if (r.via === "hint") next = t.rating - (ratio > 2 ? 90 : 40) - penalty;
+    else next = t.rating - (ratio > 2 ? 150 : 100) - penalty;
+    next = Math.round(Math.max(0, next));
+    r.delta = next - t.rating;
+    if (r.seconds > 0 && r.via === "alone") {
+      const pace = r.seconds / CFU.hardness(r.difficulty, t.rating);
+      t.pace = [...t.pace, pace].slice(-15);
+      paces.push(pace);
     }
+    t.rating = next;
+    t.count++;
+    if (r.seconds > 0) { t.seconds += r.seconds; t.timed++; }
   }
+  Object.defineProperty(out, "paces", { value: paces.slice(-30) });
   return out;
 };
 
-// Unsolved (never OK), rated, one-topic problems without excluded tags.
+// Unsolved (never OK), rated problems without blocked tags.
 CFU.levelCandidates = (data, a, taken) => {
   const config = CFU.topicConfig(data);
   const byTopic = {};
   for (const key of Object.keys(a.problems)) {
     if (a.solved[key] || taken.has(key)) continue;
     const info = a.info(key);
-    if (!info.rating || info.tags.includes("*special") || info.tags.some(t => config.excluded.includes(t))) continue;
+    if (!info.rating || info.tags.some(t => !config.topics.some(x => x.tags[t]))) continue;
     const topic = CFU.topicOf(config, info.tags);
     if (topic) (byTopic[topic.id] || (byTopic[topic.id] = [])).push({ key, difficulty: CFU.effective(info.contestId, info.rating) });
   }
@@ -64,7 +91,7 @@ CFU.pickForRating = (pool, rating) => {
 
 // topicId null = Random mode (topics may repeat). Returns null when nothing fits.
 CFU.buildSet = (data, a, topicId) => {
-  const ratings = CFU.topicRatings(data.levelLog);
+  const ratings = CFU.topicRatings(data, a);
   const taken = new Set([data.levelup.random, data.levelup.topic].flatMap(s => s?.items.map(i => i.key) || []));
   const byTopic = CFU.levelCandidates(data, a, taken);
   const items = [];
@@ -73,7 +100,7 @@ CFU.buildSet = (data, a, topicId) => {
     const pick = id && CFU.pickForRating(byTopic[id] || [], ratings[id]?.rating || 0);
     if (!pick) break;
     byTopic[id] = byTopic[id].filter(p => p.key !== pick.key);
-    items.push({ ...pick, topic: id, assignedAt: Date.now(), elapsed: 0, since: null, solvedAt: null, wrong: 0, done: false });
+    items.push({ ...pick, topic: id, expected: CFU.expectedTime(pick.difficulty, ratings[id], ratings.paces), assignedAt: Date.now(), elapsed: 0, since: null, solvedAt: null, wrong: 0, done: false });
   }
   return items.length === CFU.SET_SIZE ? { topicId, items } : null;
 };
@@ -121,7 +148,7 @@ CFU.processLevel = () => navigator.locks.request("cfu-level", async () => {
       const via = data.reviews[item.key]?.via || "alone";
       if (!item.done) {
         item.done = true;
-        log.push({ key: item.key, topic: item.topic, difficulty: item.difficulty, seconds: Math.round(item.elapsed / 1000),
+        log.push({ key: item.key, topic: item.topic, difficulty: item.difficulty, expected: item.expected, seconds: Math.round(item.elapsed / 1000),
           wrong: item.wrong, solvedAt: item.solvedAt, via, viaAt: Date.now() });
       }
     }
